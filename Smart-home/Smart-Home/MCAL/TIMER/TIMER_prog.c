@@ -1,0 +1,619 @@
+#include "../../LIB/std_types.h"
+#include "../../LIB/bit calc.h"
+#include "../../LIB/dio reg.h"
+#include "TIMER_int.h"
+#include "avr/io.h"
+
+#define NULL	0
+
+/*Global Pointer to array of Function to Hold the Call Back Function Address for Timer*/
+static void (*TIMERS_pvCallBackFunc[16])(void) = {NULL} ;  /* we have 8 interrupt sources in timer  */
+
+
+//void TIMER0_Init(void)
+//{
+//    /* Ensure OC0 pin is set by user code as output (e.g., SetPinDirection(PORTB, PIN3, OUTPUT)) */
+//
+//    /* Clear only the bits we will set to avoid disturbing other fields */
+//    /* We'll explicitly set WGM00, WGM01, COM01/COM00 and the prescaler bits CS02..CS00 */
+//
+//    /* First, clear waveform & compare bits for Timer0 (WGM00, WGM01, COM01, COM00) */
+//    CLR_BIT(TCCR0_REG, TCCR0_WGM00);
+//    CLR_BIT(TCCR0_REG, TCCR0_WGM01);
+//    CLR_BIT(TCCR0_REG, TCCR0_COM01);
+//    CLR_BIT(TCCR0_REG, TCCR0_COM00);
+//
+//    /* Now configure according to selected mode */
+//    #if TIMER0_WAVEFORM_GENERATION_MODE == TIMER_NORMAL_MODE
+//
+//        /* Normal Mode */
+//        /* WGM01=0, WGM00=0 already cleared above */
+//        TCNT0_REG = TIMER0_PRELOAD_VAL;
+//
+//        #if TIMER0_OVERFLOW_INTERRUPT == DISABLE
+//            CLR_BIT(TIMSK_REG , TIMSK_TOIE0) ;
+//        #elif TIMER0_OVERFLOW_INTERRUPT == ENABLE
+//            SET_BIT(TIMSK_REG , TIMSK_TOIE0) ;
+//        #else
+//            #error "Wrong TIMER0_OVERFLOW_INTERRUPT Config"
+//        #endif
+//
+//    #elif TIMER0_WAVEFORM_GENERATION_MODE == TIMER_PWM_MODE
+//
+//        /* Phase Correct PWM: WGM00=1, WGM01=0 */
+//        SET_BIT(TCCR0_REG, TCCR0_WGM00);
+//        CLR_BIT(TCCR0_REG, TCCR0_WGM01);
+//
+//        /* COM bits depend on TIMER0_CTC_PWM_MODE macro (reuse your mapping) */
+//        #if TIMER0_CTC_PWM_MODE == TIMER_OC_DISCONNECTED
+//            CLR_BIT(TCCR0_REG , TCCR0_COM00) ;
+//            CLR_BIT(TCCR0_REG , TCCR0_COM01) ;
+//        #elif TIMER0_CTC_PWM_MODE == TIMER_CLR_ON_CTC_SET_ON_TOP
+//            CLR_BIT(TCCR0_REG , TCCR0_COM00) ;
+//            SET_BIT(TCCR0_REG , TCCR0_COM01) ;
+//        #elif TIMER0_CTC_PWM_MODE == TIMER_SET_ON_CTC_CLR_ON_TOP
+//            SET_BIT(TCCR0_REG , TCCR0_COM00) ;
+//            SET_BIT(TCCR0_REG , TCCR0_COM01) ;
+//        #else
+//            #error "Wrong TIMER0_CTC_PWM_MODE Config"
+//        #endif
+//
+//        OCR0_REG = TIMER0_CTC_VAL ;
+//
+//    #elif TIMER0_WAVEFORM_GENERATION_MODE == TIMER_CTC_MODE
+//
+//        /* CTC Mode: WGM01=1, WGM00=0 */
+//        CLR_BIT(TCCR0_REG, TCCR0_WGM00);
+//        SET_BIT(TCCR0_REG, TCCR0_WGM01);
+//
+//        OCR0_REG = TIMER0_CTC_VAL ;
+//
+//        #if TIMER0_CTC_INTERRUPT == DISABLE
+//            CLR_BIT(TIMSK_REG , TIMSK_OCIE0) ;
+//        #elif TIMER0_CTC_INTERRUPT == ENABLE
+//            SET_BIT(TIMSK_REG , TIMSK_OCIE0) ;
+//        #else
+//            #error "Wrong TIMER0_CTC_INTERRUPT Config"
+//        #endif
+//
+//    #elif TIMER0_WAVEFORM_GENERATION_MODE == TIMER_FAST_PWM_MODE
+//
+//        /* Fast PWM: WGM01=1, WGM00=1 */
+//        SET_BIT(TCCR0_REG, TCCR0_WGM00);
+//        SET_BIT(TCCR0_REG, TCCR0_WGM01);
+//
+//        /* Ensure non-inverting mode (Clear on compare, set on TOP) by default */
+//        #if TIMER0_CTC_PWM_MODE == TIMER_OC_DISCONNECTED
+//            CLR_BIT(TCCR0_REG , TCCR0_COM00) ;
+//            CLR_BIT(TCCR0_REG , TCCR0_COM01) ;
+//
+//        #elif TIMER0_CTC_PWM_MODE == TIMER_CLR_ON_CTC_SET_ON_TOP
+//            /* non-inverting: COM01=1, COM00=0 */
+//            CLR_BIT(TCCR0_REG , TCCR0_COM00) ;
+//            SET_BIT(TCCR0_REG , TCCR0_COM01) ;
+//
+//        #elif TIMER0_CTC_PWM_MODE == TIMER_SET_ON_CTC_CLR_ON_TOP
+//            /* inverting: COM01=1, COM00=1 */
+//            SET_BIT(TCCR0_REG , TCCR0_COM00) ;
+//            SET_BIT(TCCR0_REG , TCCR0_COM01) ;
+//
+//        #else
+//            #error "Wrong TIMER0_CTC_PWM_MODE Config"
+//        #endif
+//
+//        /* Preload OCR0 with configured value (duty) */
+//        OCR0_REG = TIMER0_CTC_VAL ;
+//
+//    #else
+//        #error "Wrong TIMER0_WAVEFORM_GENERATION_MODE Config"
+//    #endif
+//
+//    /* Finally, set the prescaler bits safely:
+//     * Clear the CS02..CS00 bits using the mask then OR the prescaler value.
+//     * Ensure TIMER_PRESCALER_MASK and TIMER0_PRESCALER are defined as in your header.
+//     */
+//    TCCR0_REG &= TIMER_PRESCALER_MASK;   /* clears CS02..CS00 */
+//    TCCR0_REG |= (TIMER0_PRESCALER & 0x07);  /* set required prescaler (only lower 3 bits) */
+//}
+
+void TIMER0_Init(void)
+{
+    DDRB |= (1<<PB3);              // OC0 as output
+
+    TCCR0 = (1<<WGM00) | (1<<WGM01)   // Fast PWM
+          | (1<<COM01)                // Non-inverting
+          | (1<<CS01) | (1<<CS00);    // Prescaler = 64
+
+    OCR0 = 128;   // 50% duty
+}
+
+
+
+void TIMER1_Init(void)
+{
+
+	/*Set Configurable Modes*/
+
+		#if TIMER1_WAVEFORM_GENERATION_MODE == TIMER1_NORMAL_MODE
+
+			/*Set Waveform generation mode as Normal mode */
+			CLR_BIT(TCCR1A_REG,TCCR1A_WGM10);
+			CLR_BIT(TCCR1A_REG,TCCR1A_WGM11);
+			CLR_BIT(TCCR1B_REG,TCCR1B_WGM12);
+			CLR_BIT(TCCR1B_REG,TCCR1B_WGM13);
+
+			/*Set the require Preload Value*/
+			TCNT1_REG = TIMER1_PRELOAD_VAL ;
+
+			/*Timer1 Overflow Interrupt Enable*/
+			#if TIMER1_OVERFLOW_INTERRUPT == DISABLE
+				CLR_BIT(TIMSK_REG , TIMSK_TOIE1) ;
+			#elif TIMER1_OVERFLOW_INTERRUPT == ENABLE
+				SET_BIT(TIMSK_REG , TIMSK_TOIE1) ;
+			#else
+				#error "Wrong TIMER1_OVERFLOW_INTERRUPT Config"
+			#endif
+
+		#elif (TIMER1_WAVEFORM_GENERATION_MODE == TIMER1_CTC_OCR1A_MODE) || (TIMER1_WAVEFORM_GENERATION_MODE == TIMER1_CTC_ICR1_MODE)
+
+			/*Set Waveform generation mode as CTC modes */
+			#if TIMER1_WAVEFORM_GENERATION_MODE == TIMER1_CTC_ICR1_MODE
+				CLR_BIT(TCCR1A_REG,TCCR1A_WGM10);
+				CLR_BIT(TCCR1A_REG,TCCR1A_WGM11);
+				SET_BIT(TCCR1B_REG,TCCR1B_WGM12);
+				SET_BIT(TCCR1B_REG,TCCR1B_WGM13);
+			#elif TIMER1_WAVEFORM_GENERATION_MODE == TIMER1_CTC_OCR1A_MODE
+				CLR_BIT(TCCR1A_REG,TCCR1A_WGM10);
+				CLR_BIT(TCCR1A_REG,TCCR1A_WGM11);
+				SET_BIT(TCCR1B_REG,TCCR1B_WGM12);
+				CLR_BIT(TCCR1B_REG,TCCR1B_WGM13);
+			#else
+				#error "Wrong TIMER1_WAVEFORM_GENERATION_MODE Config"
+			#endif
+
+			/*Set the require CTC Values*/
+			OCR1A_REG = TIMER1_CTCA_VAL ;
+			OCR1B_REG = TIMER1_CTCB_VAL ;
+
+			/*Set ICR1 if TIMER1_CTC_OCR1A_MODE = TIMER1_CTC_ICR1_MODE*/
+			#if TIMER1_WAVEFORM_GENERATION_MODE == TIMER1_CTC_ICR1_MODE
+				ICR1_REG = TIMER1_ICR1_VAL ;
+
+				#if TIMER1_ICR_EDGE == RISING_EDGE
+					SET_BIT(TCCR1B_REG , TCCR1B_ICES1) ;
+				#elif TIMER1_ICR_EDGE == FALLING_EDGE
+					CLR_BIT(TCCR1B_REG , TCCR1B_ICES1) ;
+				#else
+				#error "Wrong TIMER1_ICR_EDGE Config"
+				#endif
+
+			#else
+				/*Do nothing*/
+			#endif
+
+			/*Set OCR1A mode*/
+			#if TIMER1_OCR1A_MODE == TIMER_OC_DISCONNECTED
+				CLR_BIT(TCCR1A_REG , TCCR1A_COM1A0) ;
+				CLR_BIT(TCCR1A_REG , TCCR1A_COM1A1) ;
+			#elif TIMER1_OCR1A_MODE == TIMER_OC_TOGGEL
+				SET_BIT(TCCR1A_REG , TCCR1A_COM1A0) ;
+				CLR_BIT(TCCR1A_REG , TCCR1A_COM1A1) ;
+			#elif TIMER1_OCR1A_MODE == TIMER_OC_LOW
+				CLR_BIT(TCCR1A_REG , TCCR1A_COM1A0) ;
+				SET_BIT(TCCR1A_REG , TCCR1A_COM1A1) ;
+			#elif TIMER1_OCR1A_MODE == TIMER_OC_HIGH
+				SET_BIT(TCCR1A_REG , TCCR1A_COM1A0) ;
+				SET_BIT(TCCR1A_REG , TCCR1A_COM1A1) ;
+			#else
+				#error "Wrong TIMER1_OCR1A_MODE Config"
+			#endif
+
+			/*Set OCR1B mode*/
+			#if TIMER1_OCR1B_MODE == TIMER_OC_DISCONNECTED
+				CLR_BIT(TCCR1A_REG , TCCR1A_COM1B0) ;
+				CLR_BIT(TCCR1A_REG , TCCR1A_COM1B1) ;
+			#elif TIMER1_OCR1B_MODE == TIMER_OC_TOGGEL
+				SET_BIT(TCCR1A_REG , TCCR1A_COM1B0) ;
+				CLR_BIT(TCCR1A_REG , TCCR1A_COM1B1) ;
+			#elif TIMER1_OCR1B_MODE == TIMER_OC_LOW
+				CLR_BIT(TCCR1A_REG , TCCR1A_COM1B0) ;
+				SET_BIT(TCCR1A_REG , TCCR1A_COM1B1) ;
+			#elif TIMER1_OCR1B_MODE == TIMER_OC_HIGH
+				SET_BIT(TCCR1A_REG , TCCR1A_COM1B0) ;
+				SET_BIT(TCCR1A_REG , TCCR1A_COM1B1) ;
+			#else
+				#error "Wrong TIMER1_OCR1B_MODE Config"
+			#endif
+
+			/*Timer1 CTC Interrupt Enable*/
+			#if TIMER1_CTCA_INTERRUPT == DISABLE
+				CLR_BIT(TIMSK_REG , TIMSK_OCIE1A) ;
+			#elif TIMER1_CTCA_INTERRUPT == ENABLE
+				SET_BIT(TIMSK_REG , TIMSK_OCIE1A) ;
+			#else
+				#error "Wrong TIMER1_CTCA_INTERRUPT Config"
+			#endif
+
+			#if TIMER1_CTCB_INTERRUPT == DISABLE
+				CLR_BIT(TIMSK_REG , TIMSK_OCIE1B) ;
+			#elif TIMER1_CTCB_INTERRUPT == ENABLE
+				SET_BIT(TIMSK_REG , TIMSK_OCIE1B) ;
+			#else
+				#error "Wrong TIMER1_CTCB_INTERRUPT Config"
+			#endif
+
+		#elif (TIMER1_WAVEFORM_GENERATION_MODE == TIMER1_PWM_PHASE_CORRECT_OCR1A_MODE) || (TIMER1_WAVEFORM_GENERATION_MODE == TIMER1_PWM_PHASE_CORRECT_ICR1_MODE) || (TIMER1_WAVEFORM_GENERATION_MODE == TIMER1_PWM_PHASE_AND_FREQ_CORRECT_OCR1A_MODE) ||(TIMER1_WAVEFORM_GENERATION_MODE == TIMER1_PWM_PHASE_AND_FREQ_CORRECT_ICR1_MODE) || (TIMER1_WAVEFORM_GENERATION_MODE == TIMER1_PWM_10_BIT_MODE) || (TIMER1_WAVEFORM_GENERATION_MODE == TIMER1_PWM_9_BIT_MODE) || (TIMER1_WAVEFORM_GENERATION_MODE == TIMER1_PWM_8_BIT_MODE)
+
+			/*Set Waveform generation mode as PWM modes */
+			#if TIMER1_WAVEFORM_GENERATION_MODE == TIMER1_PWM_PHASE_CORRECT_OCR1A_MODE
+				SET_BIT(TCCR1A_REG,TCCR1A_WGM10);
+				SET_BIT(TCCR1A_REG,TCCR1A_WGM11);
+				CLR_BIT(TCCR1B_REG,TCCR1B_WGM12);
+				SET_BIT(TCCR1B_REG,TCCR1B_WGM13);
+			#elif TIMER1_WAVEFORM_GENERATION_MODE == TIMER1_PWM_PHASE_CORRECT_ICR1_MODE
+				CLR_BIT(TCCR1A_REG,TCCR1A_WGM10);
+				SET_BIT(TCCR1A_REG,TCCR1A_WGM11);
+				CLR_BIT(TCCR1B_REG,TCCR1B_WGM12);
+				CLR_BIT(TCCR1B_REG,TCCR1B_WGM13);
+			#elif TIMER1_WAVEFORM_GENERATION_MODE == TIMER1_PWM_PHASE_AND_FREQ_CORRECT_OCR1A_MODE
+				SET_BIT(TCCR1A_REG,TCCR1A_WGM10);
+				CLR_BIT(TCCR1A_REG,TCCR1A_WGM11);
+				CLR_BIT(TCCR1B_REG,TCCR1B_WGM12);
+				SET_BIT(TCCR1B_REG,TCCR1B_WGM13);
+			#elif TIMER1_WAVEFORM_GENERATION_MODE == TIMER1_PWM_PHASE_AND_FREQ_CORRECT_ICR1_MODE
+				CLR_BIT(TCCR1A_REG,TCCR1A_WGM10);
+				CLR_BIT(TCCR1A_REG,TCCR1A_WGM11);
+				CLR_BIT(TCCR1B_REG,TCCR1B_WGM12);
+				SET_BIT(TCCR1B_REG,TCCR1B_WGM13);
+			#elif TIMER1_WAVEFORM_GENERATION_MODE == TIMER1_PWM_10_BIT_MODE
+				SET_BIT(TCCR1A_REG,TCCR1A_WGM10);
+				SET_BIT(TCCR1A_REG,TCCR1A_WGM11);
+				CLR_BIT(TCCR1B_REG,TCCR1B_WGM12);
+				CLR_BIT(TCCR1B_REG,TCCR1B_WGM13);
+			#elif TIMER1_WAVEFORM_GENERATION_MODE == TIMER1_PWM_9_BIT_MODE
+				CLR_BIT(TCCR1A_REG,TCCR1A_WGM10);
+				SET_BIT(TCCR1A_REG,TCCR1A_WGM11);
+				CLR_BIT(TCCR1B_REG,TCCR1B_WGM12);
+				CLR_BIT(TCCR1B_REG,TCCR1B_WGM13);
+			#elif TIMER1_WAVEFORM_GENERATION_MODE == TIMER1_PWM_8_BIT_MODE
+				SET_BIT(TCCR1A_REG,TCCR1A_WGM10);
+				CLR_BIT(TCCR1A_REG,TCCR1A_WGM11);
+				CLR_BIT(TCCR1B_REG,TCCR1B_WGM12);
+				CLR_BIT(TCCR1B_REG,TCCR1B_WGM13);
+			#else
+				#error "Wrong TIMER1_WAVEFORM_GENERATION_MODE Config"
+			#endif
+
+			/*Set the require CTC Values*/
+			OCR1A_REG = TIMER1_CTCA_VAL ;
+			OCR1B_REG = TIMER1_CTCB_VAL ;
+
+			/*Set ICR1*/
+			#if ((TIMER1_WAVEFORM_GENERATION_MODE == TIMER1_PWM_PHASE_CORRECT_ICR1_MODE) || (TIMER1_WAVEFORM_GENERATION_MODE == TIMER1_PWM_PHASE_AND_FREQ_CORRECT_ICR1_MODE))
+				ICR1_REG = TIMER1_ICR1_VAL ;
+
+				#if TIMER1_ICR_EDGE == RISING_EDGE
+					SET_BIT(TCCR1B_REG , TCCR1B_ICES1) ;
+				#elif TIMER1_ICR_EDGE == FALLING_EDGE
+					CLR_BIT(TCCR1B_REG , TCCR1B_ICES1) ;
+				#else
+				#error "Wrong TIMER1_ICR_EDGE Config"
+				#endif
+			#else
+				/*Do nothing*/
+			#endif
+
+			/*Set OCR1A mode*/
+			#if TIMER1_OCR1A_MODE == TIMER_OC_DISCONNECTED
+				CLR_BIT(TCCR1A_REG , TCCR1A_COM1A0) ;
+				CLR_BIT(TCCR1A_REG , TCCR1A_COM1A1) ;
+			#elif TIMER1_OCR1A_MODE == TIMER_CLR_ON_CTC_SET_ON_TOP
+				CLR_BIT(TCCR1A_REG , TCCR1A_COM1A0) ;
+				SET_BIT(TCCR1A_REG , TCCR1A_COM1A1) ;
+			#elif TIMER1_OCR1A_MODE == TIMER_SET_ON_CTC_CLR_ON_TOP
+				SET_BIT(TCCR1A_REG , TCCR1A_COM1A0) ;
+				SET_BIT(TCCR1A_REG , TCCR1A_COM1A1) ;
+			#else
+				#error "Wrong TIMER1_OCR1A_MODE Config"
+			#endif
+
+			/*Set OCR1B mode*/
+			#if TIMER1_OCR1B_MODE == TIMER_OC_DISCONNECTED
+				CLR_BIT(TCCR1A_REG , TCCR1A_COM1B0) ;
+				CLR_BIT(TCCR1A_REG , TCCR1A_COM1B1) ;
+			#elif TIMER1_OCR1B_MODE == TIMER_CLR_ON_CTC_SET_ON_TOP
+				CLR_BIT(TCCR1A_REG , TCCR1A_COM1B0) ;
+				SET_BIT(TCCR1A_REG , TCCR1A_COM1B1) ;
+			#elif TIMER1_OCR1B_MODE == TIMER_SET_ON_CTC_CLR_ON_TOP
+				SET_BIT(TCCR1A_REG , TCCR1A_COM1B0) ;
+				SET_BIT(TCCR1A_REG , TCCR1A_COM1B1) ;
+			#else
+				#error "Wrong TIMER1_OCR1B_MODE Config"
+			#endif
+
+			/*Timer1 PWM Interrupt Enable*/
+			#if TIMER1_OVERFLOW_INTERRUPT == DISABLE
+				CLR_BIT(TIMSK_REG , TIMSK_TOIE1) ;
+			#elif TIMER1_OVERFLOW_INTERRUPT == ENABLE
+				SET_BIT(TIMSK_REG , TIMSK_TOIE1) ;
+			#else
+				#error "Wrong TIMER1_OVERFLOW_INTERRUPT Config"
+			#endif
+
+			#if TIMER1_CTCA_INTERRUPT == DISABLE
+				CLR_BIT(TIMSK_REG , TIMSK_OCIE1A) ;
+			#elif TIMER1_CTCA_INTERRUPT == ENABLE
+				SET_BIT(TIMSK_REG , TIMSK_OCIE1A) ;
+			#else
+				#error "Wrong TIMER1_CTCA_INTERRUPT Config"
+			#endif
+
+			#if TIMER1_CTCB_INTERRUPT == DISABLE
+				CLR_BIT(TIMSK_REG , TIMSK_OCIE1B) ;
+			#elif TIMER1_CTCB_INTERRUPT == ENABLE
+				SET_BIT(TIMSK_REG , TIMSK_OCIE1B) ;
+			#else
+				#error "Wrong TIMER1_CTCB_INTERRUPT Config"
+			#endif
+
+			#if TIMER1_ICR_INTERRUPT == DISABLE
+				CLR_BIT(TIMSK_REG , TIMSK_TICIE1) ;
+			#elif TIMER1_ICR_INTERRUPT == ENABLE
+				SET_BIT(TIMSK_REG , TIMSK_TICIE1) ;
+			#else
+				#error "Wrong TIMER1_ICR1_INTERRUPT Config"
+			#endif
+
+
+		#elif (TIMER1_WAVEFORM_GENERATION_MODE == TIMER1_FAST_PWM_OCR1A_MODE) || (TIMER1_WAVEFORM_GENERATION_MODE == TIMER1_FAST_PWM_ICR1_MODE) || (TIMER1_WAVEFORM_GENERATION_MODE == TIMER1_FAST_PWM_10_BIT_MODE) || (TIMER1_WAVEFORM_GENERATION_MODE == TIMER1_FAST_PWM_9_BIT_MODE) || (TIMER1_WAVEFORM_GENERATION_MODE == TIMER1_FAST_PWM_8_BIT_MODE)
+
+			/*Set Waveform generation mode as PWM modes */
+			#if TIMER1_WAVEFORM_GENERATION_MODE == TIMER1_FAST_PWM_OCR1A_MODE
+				SET_BIT(TCCR1A_REG,TCCR1A_WGM10);
+				SET_BIT(TCCR1A_REG,TCCR1A_WGM11);
+				SET_BIT(TCCR1B_REG,TCCR1B_WGM12);
+				SET_BIT(TCCR1B_REG,TCCR1B_WGM13);
+			#elif TIMER1_WAVEFORM_GENERATION_MODE == TIMER1_FAST_PWM_ICR1_MODE
+				CLR_BIT(TCCR1A_REG,TCCR1A_WGM10);
+				SET_BIT(TCCR1A_REG,TCCR1A_WGM11);
+				SET_BIT(TCCR1B_REG,TCCR1B_WGM12);
+				SET_BIT(TCCR1B_REG,TCCR1B_WGM13);
+			#elif TIMER1_WAVEFORM_GENERATION_MODE == TIMER1_FAST_PWM_10_BIT_MODE
+				SET_BIT(TCCR1A_REG,TCCR1A_WGM10);
+				SET_BIT(TCCR1A_REG,TCCR1A_WGM11);
+				SET_BIT(TCCR1B_REG,TCCR1B_WGM12);
+				CLR_BIT(TCCR1B_REG,TCCR1B_WGM13);
+			#elif TIMER1_WAVEFORM_GENERATION_MODE == TIMER1_FAST_PWM_9_BIT_MODE
+				CLR_BIT(TCCR1A_REG,TCCR1A_WGM10);
+				SET_BIT(TCCR1A_REG,TCCR1A_WGM11);
+				SET_BIT(TCCR1B_REG,TCCR1B_WGM12);
+				CLR_BIT(TCCR1B_REG,TCCR1B_WGM13);
+			#elif TIMER1_WAVEFORM_GENERATION_MODE == TIMER1_FAST_PWM_8_BIT_MODE
+				SET_BIT(TCCR1A_REG,TCCR1A_WGM10);
+				CLR_BIT(TCCR1A_REG,TCCR1A_WGM11);
+				SET_BIT(TCCR1B_REG,TCCR1B_WGM12);
+				CLR_BIT(TCCR1B_REG,TCCR1B_WGM13);
+			#else
+				#error "Wrong TIMER1_WAVEFORM_GENERATION_MODE Config"
+			#endif
+
+			/*Set the require CTC Values*/
+			OCR1A_REG = TIMER1_CTCA_VAL ;
+			OCR1B_REG = TIMER1_CTCB_VAL ;
+
+			/*Set ICR1*/
+			#if TIMER1_WAVEFORM_GENERATION_MODE == TIMER1_FAST_PWM_ICR1_MODE
+				ICR1_REG = TIMER1_ICR1_VAL ;
+
+				#if TIMER1_ICR_EDGE == RISING_EDGE
+					SET_BIT(TCCR1B_REG , TCCR1B_ICES1) ;
+				#elif TIMER1_ICR_EDGE == FALLING_EDGE
+					CLR_BIT(TCCR1B_REG , TCCR1B_ICES1) ;
+				#else
+				#error "Wrong TIMER1_ICR_EDGE Config"
+				#endif
+			#else
+				/*Do nothing*/
+			#endif
+
+			/*Set OCR1A mode*/
+			#if TIMER1_OCR1A_MODE == TIMER_OC_DISCONNECTED
+				CLR_BIT(TCCR1A_REG , TCCR1A_COM1A0) ;
+				CLR_BIT(TCCR1A_REG , TCCR1A_COM1A1) ;
+			#elif TIMER1_OCR1A_MODE == TIMER_CLR_ON_CTC_SET_ON_TOP
+				CLR_BIT(TCCR1A_REG , TCCR1A_COM1A0) ;
+				SET_BIT(TCCR1A_REG , TCCR1A_COM1A1) ;
+			#elif TIMER1_OCR1A_MODE == TIMER_SET_ON_CTC_CLR_ON_TOP
+				SET_BIT(TCCR1A_REG , TCCR1A_COM1A0) ;
+				SET_BIT(TCCR1A_REG , TCCR1A_COM1A1) ;
+			#else
+				#error "Wrong TIMER1_OCR1A_MODE Config"
+			#endif
+
+			/*Set OCR1B mode*/
+			#if TIMER1_OCR1B_MODE == TIMER_OC_DISCONNECTED
+				CLR_BIT(TCCR1A_REG , TCCR1A_COM1B0) ;
+				CLR_BIT(TCCR1A_REG , TCCR1A_COM1B1) ;
+			#elif TIMER1_OCR1B_MODE == TIMER_CLR_ON_CTC_SET_ON_TOP
+				CLR_BIT(TCCR1A_REG , TCCR1A_COM1B0) ;
+				SET_BIT(TCCR1A_REG , TCCR1A_COM1B1) ;
+			#elif TIMER1_OCR1B_MODE == TIMER_SET_ON_CTC_CLR_ON_TOP
+				SET_BIT(TCCR1A_REG , TCCR1A_COM1B0) ;
+				SET_BIT(TCCR1A_REG , TCCR1A_COM1B1) ;
+			#else
+				#error "Wrong TIMER1_OCR1B_MODE Config"
+			#endif
+
+			/*Timer1 PWM Interrupt Enable*/
+			#if TIMER1_OVERFLOW_INTERRUPT == DISABLE
+				CLR_BIT(TIMSK_REG , TIMSK_TOIE1) ;
+			#elif TIMER1_OVERFLOW_INTERRUPT == ENABLE
+				SET_BIT(TIMSK_REG , TIMSK_TOIE1) ;
+			#else
+				#error "Wrong TIMER1_OVERFLOW_INTERRUPT Config"
+			#endif
+
+			#if TIMER1_CTCA_INTERRUPT == DISABLE
+				CLR_BIT(TIMSK_REG , TIMSK_OCIE1A) ;
+			#elif TIMER1_CTCA_INTERRUPT == ENABLE
+				SET_BIT(TIMSK_REG , TIMSK_OCIE1A) ;
+			#else
+				#error "Wrong TIMER1_CTCA_INTERRUPT Config"
+			#endif
+
+			#if TIMER1_CTCB_INTERRUPT == DISABLE
+				CLR_BIT(TIMSK_REG , TIMSK_OCIE1B) ;
+			#elif TIMER1_CTCB_INTERRUPT == ENABLE
+				SET_BIT(TIMSK_REG , TIMSK_OCIE1B) ;
+			#else
+				#error "Wrong TIMER1_CTCB_INTERRUPT Config"
+			#endif
+
+			#if TIMER1_ICR_INTERRUPT == DISABLE
+				CLR_BIT(TIMSK_REG , TIMSK_TICIE1) ;
+			#elif TIMER1_ICR_INTERRUPT == ENABLE
+				SET_BIT(TIMSK_REG , TIMSK_TICIE1) ;
+			#else
+				#error "Wrong TIMER1_ICR1_INTERRUPT Config"
+			#endif
+		#else
+			#error "Wrong TIMER1_WAVEFORM_GENERATION_MODE Config"
+		#endif
+
+	/*Set the Required Prescaler*/
+	TCCR1B_REG &= TIMER_PRESCALER_MASK ;
+	TCCR1B_REG |= TIMER1_PRESCALER ;
+
+
+}
+
+void TIMER2_Init(void)
+{
+	/*Set Configurable Modes*/
+		#if TIMER2_WAVEFORM_GENERATION_MODE == TIMER_NORMAL_MODE
+
+			/*Initialize Waveform Generation Mode as Normal Mode*/
+			CLR_BIT(TCCR2_REG , TCCR2_WGM20) ;
+			CLR_BIT(TCCR2_REG , TCCR2_WGM21) ;
+
+			/*Set the Required Preload Value*/
+			TCNT2_REG = TIMER2_PRELOAD_VAL ;
+
+			/*Timer2 Overflow Interrupt Enable*/
+			#if TIMER2_OVERFLOW_INTERRUPT == DISABLE
+				CLR_BIT(TIMSK_REG , TIMSK_TOIE2) ;
+			#elif TIMER2_OVERFLOW_INTERRUPT == ENABLE
+				SET_BIT(TIMSK_REG , TIMSK_TOIE2) ;
+			#else
+				#error "Wrong TIMER2_OVERFLOW_INTERRUPT Config"
+			#endif
+
+		#elif TIMER2_WAVEFORM_GENERATION_MODE == TIMER_PWM_MODE
+			/*Initialize Waveform Generation Mode as PWM Mode*/
+			SET_BIT(TCCR2_REG , TCCR2_WGM20) ;
+			CLR_BIT(TCCR2_REG , TCCR2_WGM21) ;
+
+			/*Set CTC PWM MODE*/
+			#if TIMER2_CTC_PWM_MODE == TIMER_OC_DISCONNECTED
+					CLR_BIT(TCCR2_REG , TCCR2_COM20) ;
+					CLR_BIT(TCCR2_REG , TCCR2_COM21) ;
+			#elif TIMER2_CTC_PWM_MODE == TIMER_CLR_ON_CTC_SET_ON_TOP
+					CLR_BIT(TCCR2_REG , TCCR2_COM20) ;
+					SET_BIT(TCCR2_REG , TCCR2_COM21) ;
+			#elif TIMER2_CTC_PWM_MODE == TIMER_SET_ON_CTC_CLR_ON_TOP
+					SET_BIT(TCCR2_REG , TCCR2_COM20) ;
+					SET_BIT(TCCR2_REG , TCCR2_COM21) ;
+			#else
+					#error "Wrong TIMER2_CTC_PWM_MODE Config"
+			#endif
+
+			/*Set the Required CTC Value*/
+			OCR2_REG = TIMER2_CTC_VAL ;
+
+		#elif TIMER2_WAVEFORM_GENERATION_MODE == TIMER_CTC_MODE
+
+			/*Initialize Waveform Generation Mode as CTC Mode*/
+			CLR_BIT(TCCR2_REG , TCCR2_WGM20) ;
+			SET_BIT(TCCR2_REG , TCCR2_WGM21) ;
+
+			/*Set the Required CTC Value*/
+			OCR2_REG = TIMER2_CTC_VAL ;
+
+			/*Timer2 Compare Match Interrupt Enable*/
+			#if TIMER2_CTC_INTERRUPT == DISABLE
+				CLR_BIT(TIMSK_REG , TIMSK_OCIE2) ;
+			#elif TIMER2_CTC_INTERRUPT == ENABLE
+				SET_BIT(TIMSK_REG , TIMSK_OCIE2) ;
+			#else
+				#error "Wrong TIMER2_OVERFLOW_INTERRUPT Config"
+			#endif
+
+		#elif TIMER2_WAVEFORM_GENERATION_MODE == TIMER_FAST_PWM_MODE
+
+			/*Initialize Waveform Generation Mode as Fast PWM Mode*/
+			SET_BIT(TCCR2_REG , TCCR2_WGM20) ;
+			SET_BIT(TCCR2_REG , TCCR2_WGM21) ;
+
+			/*Set CTC Fast PWM MODE*/
+			#if TIMER2_CTC_PWM_MODE == TIMER_OC_DISCONNECTED
+					CLR_BIT(TCCR2_REG , TCCR2_COM20) ;
+					CLR_BIT(TCCR2_REG , TCCR2_COM21) ;
+			#elif TIMER2_CTC_PWM_MODE == TIMER_CLR_ON_CTC_SET_ON_TOP
+					CLR_BIT(TCCR2_REG , TCCR2_COM20) ;
+					SET_BIT(TCCR2_REG , TCCR2_COM21) ;
+			#elif TIMER2_CTC_PWM_MODE == TIMER_SET_ON_CTC_CLR_ON_TOP
+					SET_BIT(TCCR2_REG , TCCR2_COM20) ;
+					SET_BIT(TCCR2_REG , TCCR2_COM21) ;
+			#else
+					#error "Wrong TIMER2_CTC_PWM_MODE Config"
+			#endif
+
+			/*Set the Required CTC Value*/
+			OCR2_REG = TIMER2_CTC_VAL ;
+
+		#else
+			#error "Wrong TIMER2_WAVEFORM_GENERATION_MODE Config"
+
+		#endif
+
+	/*Set the Required Prescaler*/
+	TCCR2_REG &= TIMER_PRESCALER_MASK ;
+	TCCR2_REG |= TIMER2_PRESCALER ;
+}
+
+/*******************************************************************************************************************/
+void TIMER0_SetPreload (u8 Preload)
+{
+	TCNT0_REG = Preload ;
+}
+
+void TIMER1_voidSetPreload (u16 Copy_u16Preload)
+{
+	TCNT1_REG = Copy_u16Preload ;
+}
+
+
+void TIMER2_voidSetPreload (u8 Copy_u8Preload)
+{
+	TCNT2_REG = Copy_u8Preload ;
+}
+
+void TIMER0_SetCTC (u8 CTC)
+{
+	OCR0_REG = CTC ;
+}
+
+void TIMER1_voidSetCTCA (u16 Copy_u16CTCA)
+{
+	OCR1A_REG = Copy_u16CTCA ;
+}
+
+void TIMER1_voidSetCTCB (u16 Copy_u16CTCB)
+{
+	OCR1B_REG = Copy_u16CTCB ;
+}
+
+void TIMER2_voidSetCTC (u8 Copy_u8CTC)
+{
+	OCR2_REG = Copy_u8CTC;
+}

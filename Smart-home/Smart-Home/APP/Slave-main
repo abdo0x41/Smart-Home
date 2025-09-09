@@ -1,0 +1,169 @@
+/*
+ * main_slave.c
+ *
+ * Description: Slave MCU code for Smart Home project.
+ * - Receives commands from Master via SPI.
+ * - Displays all status updates on the connected LCD.
+ * - Controls LEDs, a DC motor, and a fire alarm.
+ */
+
+#include "MCAL/GPIO/GPIO_int.h"
+#include "MCAL/SPI/SPI_int.h"
+#include "MCAL/EXTI/EXTI_int.h"
+#include "MCAL/GIE/GIE_int.h"
+#include "MCAL/TIMER/TIMER_int.h"
+#include "HAL/DCmoto/DCmotor_int.h"
+#include "HAL/LCD/LCD_int.h" // LCD driver included here
+#include "LIB/std_types.h"
+#include <util/delay.h>
+
+/* SPI Command Definitions (match the master's) */
+#define CMD_ROOM1_LIGHT_ON      0x01
+#define CMD_ROOM1_LIGHT_OFF     0x02
+#define CMD_ROOM2_LIGHT_ON      0x03
+#define CMD_ROOM2_LIGHT_OFF     0x04
+#define CMD_ROOM1_FAN_ON        0x10
+#define CMD_ROOM1_FAN_OFF       0x11
+#define CMD_DISPLAY_TEMP        0x80 // Command to expect a temp value
+
+/* Actuator Pin Definitions */
+#define ROOM1_LIGHT_PORT   PORTA
+#define ROOM1_LIGHT_PIN    PIN0
+#define ROOM2_LIGHT_PORT   PORTA
+#define ROOM2_LIGHT_PIN    PIN1
+#define ALARM_LED_PORT     PORTC
+#define ALARM_LED_PIN      PIN0
+
+/* --- Function Prototypes --- */
+void fire_alarm_ISR(void);
+void display_temperature_on_lcd(u8 temp);
+
+int main(void)
+{
+    // 1. Peripheral Initializations
+    LCD_Init(MODE_4_BIT);
+    SPI_SlaveInit();
+
+    TIMER0_Init();
+
+    DCMOTOR_Init();
+
+    // GPIO for LEDs
+    SetPinDirection(ROOM1_LIGHT_PORT, ROOM1_LIGHT_PIN, OUTPUT);
+    SetPinDirection(ROOM2_LIGHT_PORT, ROOM2_LIGHT_PIN, OUTPUT);
+    SetPinDirection(ALARM_LED_PORT, ALARM_LED_PIN, OUTPUT);
+
+    // External Interrupt for Fire Alarm
+    SetPinDirection(PORTD, PIN2, INPUT);
+    SetPinValue(PORTD, PIN2, HIGH);
+
+    EXTI_Init();
+    EXTI_Enable(EXTI_FALLING_EDGE, EXTI_LINE0);
+    EXTI_CallISR(fire_alarm_ISR, EXTI_LINE0);
+
+    GIE_Enable(); // Enable global interrupts
+
+    // 2. Welcome Message on LCD
+    LCD_String((u8*)"Smart Home Slave");
+    LCD_Cursor_pos(1, 0);
+    LCD_String((u8*)"Status: Idle");
+
+    u8 received_cmd = 0;
+
+    // 3. Main Superloop
+    while (1)
+    {
+        received_cmd = SPI_SlaveReceive();
+
+        switch (received_cmd)
+        {
+            case CMD_ROOM1_LIGHT_ON:
+                SetPinValue(ROOM1_LIGHT_PORT, ROOM1_LIGHT_PIN, HIGH);
+                LCD_Clear();
+                LCD_String((u8*)"Room 1 Light: ON");
+                break;
+            case CMD_ROOM1_LIGHT_OFF:
+                SetPinValue(ROOM1_LIGHT_PORT, ROOM1_LIGHT_PIN, LOW);
+                LCD_Clear();
+                LCD_String((u8*)"Room 1 Light: OFF");
+                break;
+            case CMD_ROOM2_LIGHT_ON:
+                SetPinValue(ROOM2_LIGHT_PORT, ROOM2_LIGHT_PIN, HIGH);
+                LCD_Clear();
+                LCD_String((u8*)"Room 2 Light: ON");
+                break;
+            case CMD_ROOM2_LIGHT_OFF:
+                SetPinValue(ROOM2_LIGHT_PORT, ROOM2_LIGHT_PIN, LOW);
+                LCD_Clear();
+                LCD_String((u8*)"Room 2 Light: OFF");
+                break;
+            case CMD_ROOM1_FAN_ON:
+                DCMOTOR_RotateCW(170); // Medium speed
+                LCD_Clear();
+                LCD_String((u8*)"Room 1 Fan: ON");
+                break;
+            case CMD_ROOM1_FAN_OFF:
+                DCMOTOR_Stop();
+                LCD_Clear();
+                LCD_String((u8*)"Room 1 Fan: OFF");
+                break;
+            case CMD_DISPLAY_TEMP:
+                // If we get this command, the next byte is the temperature
+                received_cmd = SPI_SlaveReceive(); // Get the temperature value
+                display_temperature_on_lcd(received_cmd);
+                break;
+        }
+    }
+    return 0;
+}
+
+/**
+ * @brief ISR for fire alarm. Flashes an LED and displays a warning on the LCD.
+ */
+void fire_alarm_ISR(void)
+{
+    LCD_Clear();
+    LCD_String((u8*)"!! FIRE ALARM !!");
+    LCD_Cursor_pos(1, 0);
+    LCD_String((u8*)"!! TRIGGERED  !!");
+    while (!(GET_BIT(PIND_REG, PIN2)))
+    {
+        SetPinValue(ALARM_LED_PORT, ALARM_LED_PIN, HIGH);
+        _delay_ms(2000);
+        SetPinValue(ALARM_LED_PORT, ALARM_LED_PIN, LOW);
+        _delay_ms(2000);
+    }
+    // After alarm, return to idle display
+    LCD_Clear();
+    LCD_String((u8*)"Status: Idle");
+}
+
+/**
+ * @brief Displays the received temperature value on the LCD.
+ */
+void display_temperature_on_lcd(u8 temp)
+{
+    LCD_Clear();
+    LCD_String((u8*)"System Temp:");
+    LCD_Cursor_pos(1, 5); // Center it a bit
+
+    if (temp >= 100)
+    {
+        LCD_String((u8*)"HOT!");
+    }
+    else if (temp < 10)
+    {
+        // For single digits, print a space then the number (e.g., " 7")
+        LCD_Data(' ');
+        LCD_Data(temp + '0');
+    }
+    else
+    {
+        // For double digits, print both numbers (e.g., "25")
+        LCD_Data((temp / 10) + '0');
+        LCD_Data((temp % 10) + '0');
+    }
+
+    LCD_String((u8*)" C");
+}
+
